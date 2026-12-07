@@ -290,7 +290,7 @@ class DecisionReading(BaseModel, Comparable):
         return self.implies(other) and self != other
 
     def implied_by_holding(
-        self, other: Holding, context: ContextRegister | None = None
+        self, other: Holding, context: ContextRegister | Explanation | None = None
     ) -> Iterator[Explanation]:
         """Check if a Holding implies all the Holdings of self."""
         if all(
@@ -306,7 +306,7 @@ class DecisionReading(BaseModel, Comparable):
             )
 
     def explanations_implied_by(
-        self, other: Comparable, context: ContextRegister | None = None
+        self, other: Comparable, context: ContextRegister | Explanation | None = None
     ) -> Iterator[Explanation]:
         """Generate explanation of how other can imply all the Holdings of self."""
         context = context or ContextRegister()
@@ -322,7 +322,9 @@ class DecisionReading(BaseModel, Comparable):
             yield from self.implied_by_holding(other, context)
 
     def implied_by(
-        self, other: Comparable | None, context: ContextRegister | None = None
+        self,
+        other: Comparable | None,
+        context: ContextRegister | Explanation | None = None,
     ) -> bool:
         """Check if other implies all the Holdings of self."""
         if other is None:
@@ -330,7 +332,7 @@ class DecisionReading(BaseModel, Comparable):
         return any(self.explanations_implied_by(other, context))
 
     def implies_holding(
-        self, other: Holding, context: ContextRegister | None = None
+        self, other: Holding, context: ContextRegister | Explanation | None = None
     ) -> bool:
         """Check if a Holding of self implies a Holding made from other."""
         return any(
