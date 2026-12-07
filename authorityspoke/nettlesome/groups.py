@@ -13,6 +13,7 @@ from typing import (
     Self,
     TypeVar,
     cast,
+    overload,
 )
 
 from pydantic import ConfigDict, RootModel, field_validator, model_validator
@@ -600,12 +601,21 @@ class FactorGroup[FactorGroupItem](Comparable, RootModel[tuple[FactorGroupItem, 
     def _likely_contexts_for_factor(
         self, other: Comparable, context: ContextRegister, i: int = 0
     ) -> Iterator[ContextRegister]:
+        if isinstance(other, AbsenceOf):
+            other = other.absent
+        if not isinstance(other, Factor):
+            return
         if i == len(self):
             yield context
         else:
             next_factor = self[i]
-            for new_context in next_factor.likely_contexts(other, context):
-                yield from self._likely_contexts_for_factor(other, new_context, i + 1)
+            if isinstance(next_factor, AbsenceOf):
+                next_factor = next_factor.absent
+            if isinstance(next_factor, Factor):
+                for new_context in next_factor.likely_contexts(other, context):
+                    yield from self._likely_contexts_for_factor(
+                        other, new_context, i + 1
+                    )
 
     def _likely_contexts_for_factorgroup(
         self, other: FactorGroup, context: ContextRegister, j: int = 0

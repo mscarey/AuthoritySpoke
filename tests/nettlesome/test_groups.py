@@ -136,6 +136,12 @@ class TestSameFactors:
         context = next(gen)
         assert context.get("<Alice>").name == "Alice"
 
+    def test_likely_contexts_with_absent_factors(self, make_statement):
+        first_group = FactorGroup(sequence=[make_statement["absent_way_more"]])
+        second_group = FactorGroup(sequence=[make_statement["absent_more"]])
+
+        assert next(first_group.likely_contexts(second_group)) is not None
+
     def test_group_has_same_factors_as_included_group(self, make_statement):
         first_group = FactorGroup(
             sequence=[
