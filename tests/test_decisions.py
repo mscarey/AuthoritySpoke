@@ -155,6 +155,18 @@ class TestImplication:
         reading.posit(holding)
         assert reading.implied_by(holding)
 
+    def test_explanations_implied_by_holding_group_with_explanation_context(
+        self, make_decision_with_holding
+    ):
+        reading = make_decision_with_holding["oracle"]
+        context = Explanation(reasons=[])
+
+        explanations = list(
+            reading.explanations_implied_by(reading.holdings, context=context)
+        )
+
+        assert explanations
+
     def test_decision_explain_implication(
         self, make_decision_with_holding, make_holding
     ):

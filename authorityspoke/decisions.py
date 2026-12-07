@@ -313,8 +313,12 @@ class DecisionReading(BaseModel, Comparable):
         if isinstance(other, OpinionReading):
             other = other.holdings
         if isinstance(other, HoldingGroup):
+            if isinstance(context, Explanation):
+                context = context.with_context(context.context.reversed())
+            else:
+                context = context.reversed()
             yield from other.explanations_implication(
-                self.holdings, context=context.reversed()
+                self.holdings, context=context
             )
         if isinstance(other, Rule):
             other = Holding(rule=other)
