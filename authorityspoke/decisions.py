@@ -338,11 +338,15 @@ class DecisionReading(BaseModel, Comparable):
             for self_holding in self.holdings
         )
 
-    def implies_rule(self, other: Rule, context: ContextRegister | None = None) -> bool:
+    def implies_rule(
+        self, other: Rule, context: ContextRegister | Explanation | None = None
+    ) -> bool:
         """Check if a Holding of self implies a Holding made from other Rule."""
         return self.implies_holding(Holding(rule=other), context=context)
 
-    def implies(self, other, context: ContextRegister | None = None) -> bool:
+    def implies(
+        self, other, context: ContextRegister | Explanation | None = None
+    ) -> bool:
         """Check if the Holdings of self imply other."""
         if isinstance(other, (DecisionReading, OpinionReading)):
             return self.holdings.implies(other.holdings)

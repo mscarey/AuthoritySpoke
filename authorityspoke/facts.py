@@ -476,7 +476,6 @@ class Exhibit(Factor, BaseModel):
     form: str | None = None
     statement: Fact | None = None
     statement_attribution: Entity | None = None
-    name: str | None = None
     generic: bool = False
     context_factor_names: ClassVar[tuple[str, ...]] = (
         "statement",
@@ -556,7 +555,6 @@ class Evidence(Factor, BaseModel):
 
     exhibit: Exhibit | None = None
     to_effect: Fact | None = None
-    name: str | None = None
     generic: bool = False
     context_factor_names: ClassVar[tuple[str, ...]] = ("exhibit", "to_effect")
     model_config = ConfigDict(extra="forbid")
@@ -609,9 +607,8 @@ class Pleading(Factor, BaseModel):
     """
 
     filer: Entity
-    name: str | None = None
     generic: bool = False
-    context_factor_names: ClassVar[tuple[str]] = ("filer",)
+    context_factor_names: ClassVar[tuple[str, ...]] = ("filer",)
 
     def __str__(self):
         string = f"{('filed by ' + self.filer.short_string if self.filer else '')}"
