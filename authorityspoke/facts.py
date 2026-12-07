@@ -666,7 +666,7 @@ class Allegation(Factor, BaseModel):
 class AbsenceOfFactor(AbsenceOf):
     """Absence of a Factor specific to the AuthoritySpoke layer."""
 
-    absent: Fact | Evidence | Exhibit | Pleading | Allegation
+    absent: Factor | Fact | Evidence | Exhibit | Pleading | Allegation
 
 
 FactorOrAbsence = Fact | AbsenceOfFactor | Exhibit | Pleading | Allegation | Evidence
