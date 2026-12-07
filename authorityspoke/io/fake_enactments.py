@@ -20,7 +20,7 @@ from authorityspoke.io import filepaths
 
 # A dict indexing responses by iso-format date strings.
 ResponsesByDate = dict[str, RawEnactment]
-ResponsesByDateByPath = dict[str, dict[str, ResponsesByDate]]
+ResponsesByDateByPath = dict[str, ResponsesByDate]
 
 
 class FakeClient(Client):
