@@ -119,6 +119,8 @@ class FakeClient(Client):
         :returns:
             A fake JSON response in the format of the Legislice API.
         """
+        if not isinstance(query, str):
+            raise TypeError(f"Fake client expects a string query, not {type(query)}")
         responses = self.get_entry_closest_to_cited_path(query)
         if not responses:
             raise LegislicePathError(f"No enacted text found for query {query}")
