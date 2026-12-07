@@ -275,7 +275,9 @@ class DecisionReading(BaseModel, Comparable):
                 "Opinion. Try using the .posit() method of one of the OpinionReadings "
                 "on this object's `opinion_readings` attribute."
             )
-        reading_to_use.posit(
+        if isinstance(holdings, (Holding, Rule, HoldingWithAnchors)):
+            holdings = [holdings]
+        reading_to_use.posit_holdings(
             holdings=holdings,
             holding_anchors=holding_anchors,
             named_anchors=named_anchors,

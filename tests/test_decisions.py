@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import date
 
 import pytest
+from anchorpoint.textselectors import TextPositionSelector
 from pydantic import ValidationError
 
 from authorityspoke import Entity
@@ -53,6 +54,15 @@ class TestDecision:
         reading = DecisionReading(decision=watt)
         reading.posit([make_holding["h1"], make_holding["h2"]])
         assert reading.majority.holdings[-1] == make_holding["h2"]
+
+    def test_posit_holdings_with_anchors(self, make_decision, make_holding):
+        reading = DecisionReading(decision=make_decision["watt"])
+        holding = make_holding["h1"]
+        anchor = TextPositionSelector(start=0, end=1)
+
+        reading.posit([holding], holding_anchors=[[anchor]])
+
+        assert reading.majority.holding_anchors[0].positions == [anchor]
 
     def test_make_reading_with_holdings(self, make_decision, make_holding):
         watt = make_decision["watt"]
