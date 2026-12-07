@@ -11,7 +11,7 @@ should be considered undecided.
 from __future__ import annotations
 
 import operator
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from copy import deepcopy
 from itertools import chain
 from typing import (
@@ -690,10 +690,10 @@ class HoldingGroup(FactorGroup):
             if holdings != ():
                 raise TypeError("Use either 'holdings' or 'sequence', not both.")
             holdings = sequence
-        if isinstance(holdings, Iterable):
-            holdings = tuple(holdings)
-        else:
+        if isinstance(holdings, Holding):
             holdings = (holdings,)
+        else:
+            holdings = tuple(holdings)
         if any(not isinstance(holding, Holding) for holding in holdings):
             raise TypeError("All objects in HoldingGroup must be type Holding.")
         super().__init__(sequence=holdings)
