@@ -225,9 +225,10 @@ class DecisionReading(BaseModel, Comparable):
         """Generate explanation of how self's Holdings can imply other."""
         if isinstance(other, DecisionReading):
             self_majority = self.get_majority()
-            if self_majority and other.get_majority():
+            other_majority = other.get_majority()
+            if self_majority and other_majority:
                 yield from self_majority.explanations_implication(
-                    other.majority, context=context
+                    other_majority, context=context
                 )
         elif isinstance(other, (Rule, Holding, OpinionReading)):
             self_majority = self.get_majority()
@@ -319,9 +320,7 @@ class DecisionReading(BaseModel, Comparable):
                 context = context.with_context(context.context.reversed())
             else:
                 context = context.reversed()
-            yield from other.explanations_implication(
-                self.holdings, context=context
-            )
+            yield from other.explanations_implication(self.holdings, context=context)
         if isinstance(other, Rule):
             other = Holding(rule=other)
         if isinstance(other, Holding):
