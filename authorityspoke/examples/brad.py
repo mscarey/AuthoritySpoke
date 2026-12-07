@@ -51,6 +51,8 @@ def _build_holdings() -> HoldingGroup:
     ) -> Fact:
         predicate: Predicate | Comparison = Predicate(content=content, truth=truth)
         if sign is not None:
+            if expression is None:
+                raise ValueError("A comparison sign requires an expression.")
             predicate = Comparison.new(
                 content=content, truth=truth, sign=sign, expression=expression
             )
