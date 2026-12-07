@@ -67,7 +67,7 @@ class TestSameMeaning:
         left = Entity(name="Bert")
         right = Entity(name="Ernie")
         assert left.means(right)
-        assert not left == right
+        assert not left == right  # noqa: SIM201
 
     def test_entity_does_not_mean_statement(self):
         entity = Entity(name="Bob")

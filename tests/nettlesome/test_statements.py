@@ -804,9 +804,9 @@ class TestImplication:
             predicate=Predicate(content="{person} was a person"),
             terms=[Entity(name="Alice")],
         )
-        assert fact >= fact
-        assert fact <= fact
-        assert not fact > fact
+        assert fact >= fact  # noqa: PLR0124
+        assert fact <= fact  # noqa: PLR0124
+        assert not fact > fact  # noqa: PLR0124
 
     shot_predicate = Predicate(content="{shooter} shot {victim}")
     shot_fact = Statement(
