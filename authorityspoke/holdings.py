@@ -534,7 +534,7 @@ class Holding(Comparable, BaseModel):
         return result
 
     @new_context_helper
-    def new_context(self, changes: ContextRegister) -> Factor:
+    def new_context(self, changes: ContextRegister) -> Holding:
         """
         Create new :class:`Holding`, replacing keys of ``changes`` with values.
 
