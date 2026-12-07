@@ -2,6 +2,7 @@ import copy
 import os
 import pathlib
 from decimal import Decimal
+from typing import ClassVar
 
 import pytest
 from pydantic import ValidationError
@@ -45,10 +46,10 @@ class TestEntityLoad:
 
 
 class TestFactLoad:
-    house_data = {
+    house_data: ClassVar = {
         "content": "the price in dollars at which {Alice} sold {Alice's house} was > 300000"
     }
-    story_data = {"content": "The number of castles {the king} had was > 3"}
+    story_data: ClassVar = {"content": "The number of castles {the king} had was > 3"}
 
 
 class TestFactorLoad:

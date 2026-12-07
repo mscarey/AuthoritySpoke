@@ -1,7 +1,8 @@
+from typing import ClassVar
 
 
 class TestCollectAnchors:
-    fact = {
+    fact: ClassVar = {
         "type": "fact",
         "content": "Rural's telephone directory was copyrightable",
         "truth": False,
@@ -11,7 +12,7 @@ class TestCollectAnchors:
         ],
     }
 
-    fact_string_anchor = {
+    fact_string_anchor: ClassVar = {
         "type": "fact",
         "content": (
             "{Rural's arragement of its telephone listings} "
@@ -24,7 +25,7 @@ class TestCollectAnchors:
             "and lists it alphabetically by surname."
         ),
     }
-    enactment_anchor = {
+    enactment_anchor: ClassVar = {
         "outputs": {
             "type": "fact",
             "content": "the Java API was copyrightable",

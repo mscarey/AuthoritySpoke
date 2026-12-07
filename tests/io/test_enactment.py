@@ -1,4 +1,5 @@
 import os
+from typing import ClassVar
 
 import pytest
 from dotenv import load_dotenv
@@ -11,7 +12,7 @@ TOKEN = os.getenv("LEGISLICE_API_TOKEN")
 
 class TestEnactmentImport:
     client = Client(api_token=TOKEN)
-    test_enactment = {
+    test_enactment: ClassVar = {
         "heading": "",
         "text_version": "Except as otherwise provided by statute, all relevant evidence is admissible.",
         "name": "s351",

@@ -952,12 +952,9 @@ def make_complex_rule(
 
 
 @pytest.fixture(scope="class")
-def make_evidence(
-    make_predicate, make_factor, watt_factor, make_exhibit
-) -> dict[str, Evidence | AbsenceOfFactor]:
-    p = make_predicate
+def make_evidence(make_factor, make_exhibit) -> dict[str, Evidence | AbsenceOfFactor]:
+
     f = make_factor
-    w = watt_factor
     x = make_exhibit
     return {
         "shooting": Evidence(exhibit=x["shooting_testimony"], to_effect=f["f_crime"]),
@@ -1208,12 +1205,9 @@ def e_preexisting_material(make_response):
 
 
 @pytest.fixture(scope="class")
-def make_problem_procedure(
-    make_evidence, make_factor, watt_factor
-) -> dict[str, Procedure]:
+def make_problem_procedure(make_evidence, watt_factor) -> dict[str, Procedure]:
     e = make_evidence
     f = watt_factor
-    m = make_factor
 
     return {
         "c3": Procedure(
@@ -1230,8 +1224,8 @@ def make_problem_procedure(
 
 
 @pytest.fixture(scope="class")
-def make_procedure(make_evidence, make_factor, watt_factor) -> dict[str, Procedure]:
-    e = make_evidence
+def make_procedure(make_factor, watt_factor) -> dict[str, Procedure]:
+
     f = watt_factor
     m = make_factor
 
