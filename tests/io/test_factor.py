@@ -108,9 +108,7 @@ class TestExhibitLoad:
         fact_data = Fact(
             predicate=Comparison(
                 content="the distance that {officer} pursued {suspect} was",
-                quantity_range=UnitRange(
-                    quantity=Q_(Decimal(5), "mile"), sign=">="
-                ),
+                quantity_range=UnitRange(quantity=Q_(Decimal(5), "mile"), sign=">="),
             ),
             terms=TermSequence(root=[Entity(name="Officer Lin"), Entity(name="Al")]),
         )

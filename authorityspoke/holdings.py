@@ -290,7 +290,7 @@ class Holding(Comparable, BaseModel):
                     other_holding, context=context
                 ):
                     explanation.reasons = [
-                        HoldingMatch(
+                        FactorMatch(
                             left=self_holding,
                             operation=contradicts,
                             right=other_holding,
@@ -664,14 +664,6 @@ class Holding(Comparable, BaseModel):
         )
         rule_text = indented(str(self.rule))
         return wrapped(f"the Holding to {action}{exclusive}") + f"\n{rule_text}"
-
-
-class HoldingMatch(FactorMatch):
-    """A logical relation between two holdings, e.g. implies, contradicts."""
-
-    left: Holding
-    operation: Callable
-    right: Holding
 
 
 class HoldingGroup(FactorGroup):
