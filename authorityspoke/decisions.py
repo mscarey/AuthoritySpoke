@@ -24,7 +24,12 @@ from pydantic import BaseModel
 
 from authorityspoke.holdings import Holding, HoldingGroup
 from authorityspoke.nettlesome.factors import Factor
-from authorityspoke.nettlesome.terms import Comparable, ContextRegister, Explanation
+from authorityspoke.nettlesome.terms import (
+    Comparable,
+    ContextRegister,
+    Explanation,
+    FactorMatch,
+)
 from authorityspoke.opinions import (
     AnchoredHoldings,
     EnactmentWithAnchors,
@@ -293,7 +298,10 @@ class DecisionReading(BaseModel, Comparable):
             for self_holding in self.holdings
         ):
             yield Explanation(
-                reasons=[(other, self_holding) for self_holding in self.holdings],
+                reasons=[
+                    FactorMatch(left=other, operation=operator.ge, right=self_holding)
+                    for self_holding in self.holdings
+                ],
                 operation=operator.ge,
             )
 

@@ -13,7 +13,6 @@ from typing import (
     Self,
     TypeVar,
     cast,
-    overload,
 )
 
 from pydantic import ConfigDict, RootModel, field_validator, model_validator
