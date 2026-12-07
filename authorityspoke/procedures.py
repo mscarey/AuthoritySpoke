@@ -6,32 +6,32 @@ or specify the :class:`.Enactment`\s that might require them.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Sequence
 from copy import deepcopy
-
 from itertools import chain
+from typing import (
+    ClassVar,
+    Self,
+)
 
-from typing import ClassVar, Dict, Iterable, Iterator
-from typing import List, Optional, Sequence, Tuple, Union
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
-from pydantic import field_validator, BaseModel
-
-from nettlesome.terms import (
+from authorityspoke.facts import AbsenceOfFactor, FactorOrAbsence, RawFactor
+from authorityspoke.groups import FactorGroup
+from authorityspoke.nettlesome.factors import Factor
+from authorityspoke.nettlesome.formatting import indented
+from authorityspoke.nettlesome.terms import (
     Comparable,
     ContextRegister,
     Explanation,
-    new_context_helper,
     Term,
     TermSequence,
+    new_context_helper,
 )
-from nettlesome.factors import Factor
-from nettlesome.groups import FactorGroup
-from nettlesome.formatting import indented
 
-from authorityspoke.facts import Fact, Allegation, Pleading, Exhibit, Evidence
-from authorityspoke.facts import RawFactor
-
-
-RawProcedure = Dict[str, Sequence[RawFactor]]
+RawProcedure = dict[str, Sequence[RawFactor]]
+FACTOR_LIST_ADAPTER = TypeAdapter(list[FactorOrAbsence])
 
 
 class Procedure(Comparable, BaseModel):
@@ -82,67 +82,77 @@ class Procedure(Comparable, BaseModel):
         other :class:`Procedure`.
     """
 
-    outputs: List[Union[Fact, Allegation, Pleading, Exhibit, Evidence]]
-    inputs: List[Union[Fact, Allegation, Pleading, Exhibit, Evidence]] = []
-    despite: List[Union[Fact, Allegation, Pleading, Exhibit, Evidence]] = []
+    outputs: FactorGroup[FactorOrAbsence]
+    inputs: FactorGroup[FactorOrAbsence] = Field(default_factory=lambda: FactorGroup())
+    despite: FactorGroup[FactorOrAbsence] = Field(default_factory=lambda: FactorGroup())
     name: str = ""
     absent: ClassVar[bool] = False
     generic: ClassVar[bool] = False
-    context_factor_names: ClassVar[Tuple[str, ...]] = ("outputs", "inputs", "despite")
+    context_factor_names: ClassVar[tuple[str, ...]] = ("outputs", "inputs", "despite")
+
+    @classmethod
+    def _coerce_factor_group(
+        cls,
+        v: Factor
+        | dict
+        | Sequence[Factor | dict]
+        | FactorGroup[FactorOrAbsence]
+        | None,
+        *,
+        require_nonempty: bool,
+        group_name: str,
+    ) -> list[FactorOrAbsence]:
+        if isinstance(v, str):
+            if group_name == "outputs":
+                raise TypeError("outputs of Procedure cannot be type str")
+            raise TypeError(
+                "inputs and despite factors of Procedure cannot be type str"
+            )
+
+        if v is None:
+            values: list[FactorOrAbsence] = []
+        elif isinstance(v, FactorGroup):
+            values = list(v)
+        else:
+            items = [v] if isinstance(v, (Factor, dict)) else list(v)
+            values = FACTOR_LIST_ADAPTER.validate_python(items)
+
+        if require_nonempty and not values:
+            raise ValueError("Procedure must have at least one output")
+        return values
 
     @property
-    def outputs_group(self) -> FactorGroup:
-        """Get input Factors as a FactorGroup."""
-        return FactorGroup(self.outputs)
-
-    @property
-    def inputs_group(self) -> FactorGroup:
-        """Get input Factors as a FactorGroup."""
-        return FactorGroup(self.inputs) if self.inputs else FactorGroup()
-
-    @property
-    def despite_group(self) -> FactorGroup:
-        """Get despite Factors as a FactorGroup."""
-        return FactorGroup(self.despite) if self.despite else FactorGroup()
-
-    @property
-    def groups(self) -> List[FactorGroup]:
+    def groups(self) -> list[FactorGroup[FactorOrAbsence]]:
         """Get input, output, and despite Factors as FactorGroups."""
-        return [self.outputs_group, self.inputs_group, self.despite_group]
+        return [self.outputs, self.inputs, self.despite]
 
     @field_validator("outputs", mode="before")
     @classmethod
-    def _validate_outputs(cls, v: Union[Factor, Sequence[Factor]]) -> List[Factor]:
-        if not v:
-            raise ValueError("Procedure must have at least one output")
-        if isinstance(v, (Term, Dict)):
-            return [v]
-        if isinstance(v, str):
-            raise TypeError("outputs of Procedure cannot be type str")
-        return list(v)
+    def _validate_outputs(
+        cls,
+        v: Factor | dict | Sequence[Factor | dict] | FactorGroup[FactorOrAbsence],
+    ) -> list[FactorOrAbsence]:
+        return cls._coerce_factor_group(v, require_nonempty=True, group_name="outputs")
 
     @field_validator("inputs", "despite", mode="before")
     @classmethod
     def _validate_factor_groups(
-        cls, v: Union[Factor, Sequence[Factor]]
-    ) -> List[Factor]:
-        if isinstance(v, (Term, Dict)):
-            return [v]
-        if isinstance(v, str):
-            raise TypeError(
-                "inputs and despite factors of Procedure cannot be type str"
-            )
-        elif v is None:
-            return []
-        return list(v)
+        cls,
+        v: Factor
+        | dict
+        | Sequence[Factor | dict]
+        | FactorGroup[FactorOrAbsence]
+        | None,
+    ) -> list[FactorOrAbsence]:
+        return cls._coerce_factor_group(v, require_nonempty=False, group_name="inputs")
 
     def add(
         self,
-        other: Comparable,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
-    ) -> Optional[Procedure]:
+        other: Factor | AbsenceOfFactor | Procedure,
+        context: ContextRegister | Explanation | None = None,
+    ) -> Procedure | None:
         """Show how first Procedure triggers the second if not both are universal."""
-        if not isinstance(other, self.__class__):
+        if not isinstance(other, Procedure):
             return self.with_factor(other)
         for explanation in self.triggers_next_procedure(other, context=context):
             added = self._trigger_addition(other, explanation)
@@ -150,18 +160,18 @@ class Procedure(Comparable, BaseModel):
                 return added
         return None
 
-    def __add__(self, other: Procedure) -> Optional[Procedure]:
+    def __add__(self, other: Procedure) -> Procedure | None:
         """Show how first Procedure triggers the second if not both are universal."""
         return self.add(other)
 
     def _add_if_universal(
         self, other: Procedure, explanation: Explanation
-    ) -> Optional[Procedure]:
+    ) -> Procedure | None:
         """Show how first Procedure triggers the second if both are universal."""
-        self_output_or_input = FactorGroup((*self.outputs_group, *self.inputs_group))
+        self_output_or_input = FactorGroup((*self.outputs, *self.inputs))
         other_input = list(other.inputs)
-        implied_inputs = []
-        not_implied = []
+        implied_inputs: list[FactorOrAbsence] = []
+        not_implied = FactorGroup([])
 
         while other_input:
             current = other_input.pop()
@@ -195,7 +205,7 @@ class Procedure(Comparable, BaseModel):
         return result
 
     def _explanations_union_partial(
-        self, other: Procedure, context: Optional[ContextRegister] = None
+        self, other: Procedure, context: ContextRegister | None = None
     ) -> Iterable[ContextRegister]:
         """Yield as much of the context as seems likely correct based on this Procedure."""
         yield from self.likely_contexts(other, context)
@@ -203,7 +213,7 @@ class Procedure(Comparable, BaseModel):
     def explanations_union(
         self,
         other: Procedure,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        context: ContextRegister | Explanation | None = None,
     ) -> Iterator[ContextRegister]:
         """Yield explanations of contexts that allow combining these Procedures."""
         if not isinstance(context, Explanation):
@@ -216,7 +226,7 @@ class Procedure(Comparable, BaseModel):
 
     def _union_from_explanation(
         self, other: Procedure, context: ContextRegister
-    ) -> Optional[Procedure]:
+    ) -> Procedure | None:
         r"""
         Combine two :class:`Procedure`\s into one.
 
@@ -227,18 +237,17 @@ class Procedure(Comparable, BaseModel):
         remain the same.
         """
 
-        new_inputs = self.inputs_group._union_from_explanation(
-            other.inputs_group, context
-        )
-        new_outputs = self.outputs_group._union_from_explanation(
-            other.outputs_group, context
-        )
-        new_despite = self.despite_group._union_from_explanation_allow_contradiction(
-            other.despite_group, context
+        new_inputs = self.inputs._union_from_explanation(other.inputs, context)
+        new_outputs = self.outputs._union_from_explanation(other.outputs, context)
+        new_despite = self.despite._union_from_explanation_allow_contradiction(
+            other.despite, context
         )
 
         if any(group is None for group in (new_outputs, new_inputs, new_despite)):
             return None
+        assert new_outputs is not None
+        assert new_inputs is not None
+        assert new_despite is not None
         return Procedure(outputs=new_outputs, inputs=new_inputs, despite=new_despite)
 
     def __len__(self):
@@ -253,7 +262,6 @@ class Procedure(Comparable, BaseModel):
         return len(self.generic_terms())
 
     def __str__(self):
-
         text = "RESULT:"
         for f in self.outputs:
             text += "\n" + indented(f.wrapped_string)
@@ -269,7 +277,7 @@ class Procedure(Comparable, BaseModel):
         return text
 
     @property
-    def factors_all(self) -> List[Factor]:
+    def factors_all(self) -> list[Factor]:
         r"""
         Get :class:`.Factor`\s in ``inputs``, ``outputs``, and ``despite``.
 
@@ -282,7 +290,7 @@ class Procedure(Comparable, BaseModel):
         return [*self.outputs, *inputs, *despite]
 
     @property
-    def recursive_terms(self) -> Dict[str, Term]:
+    def recursive_terms(self) -> dict[str, Term]:
         r"""
         Collect `self`'s :attr:`terms`, and their :attr:`terms`, recursively.
 
@@ -290,7 +298,7 @@ class Procedure(Comparable, BaseModel):
             a :class:`dict` (instead of a :class:`set`,
             to preserve order) of :class:`Term`\s.
         """
-        answers: Dict[str, Term] = {}
+        answers: dict[str, Term] = {}
 
         for context in self.groups:
             if context:
@@ -307,13 +315,16 @@ class Procedure(Comparable, BaseModel):
             for whichever subclass of :class:`Factor` calls this method. These
             can be used for comparing objects using :meth:`consistent_with`
         """
-        result: List[Term] = []
-        result.extend(self.outputs)
-        result.extend(self.inputs)
-        result.extend(self.despite)
+        result: list[Term] = []
+        for group in (self.outputs, self.inputs, self.despite):
+            for factor in group:
+                if isinstance(factor, Term):
+                    result.append(factor)
+                else:
+                    result.append(factor.absent)
         return TermSequence(result)
 
-    def generic_terms_by_str(self) -> Dict[str, Term]:
+    def generic_terms_by_str(self) -> dict[str, Term]:
         r"""
         :class:`.Factor`\s that can be replaced without changing ``self``\s meaning.
 
@@ -342,10 +353,10 @@ class Procedure(Comparable, BaseModel):
         :returns:
             None
         """
-        new_factors = self.inputs_group.add_or_raise_error(incoming)
+        new_factors = self.inputs.add_or_raise_error(incoming)
         self.set_inputs(new_factors)
 
-    def with_factor(self, incoming: Factor) -> Optional[Procedure]:
+    def with_factor(self, incoming: Factor | AbsenceOfFactor) -> Procedure | None:
         """
         Create new Procedure with added input :class:`.Factor`.
 
@@ -355,14 +366,14 @@ class Procedure(Comparable, BaseModel):
         :returns:
             a new version of ``self`` with the specified change
         """
-        new_factors = self.inputs_group + incoming
+        new_factors = self.inputs.add(incoming)
         if new_factors is None:
             return None
         result = deepcopy(self)
         result.set_inputs(new_factors)
         return result
 
-    def contradicts(self, other, context: Optional[ContextRegister] = None) -> bool:
+    def contradicts(self, other, context: ContextRegister | None = None) -> bool:
         r"""
         Find if ``self`` applying in some cases implies ``other`` cannot apply in some.
 
@@ -379,7 +390,7 @@ class Procedure(Comparable, BaseModel):
         )
 
     def contradicts_some_to_all(
-        self, other: Procedure, context: Optional[ContextRegister] = None
+        self, other: Procedure, context: ContextRegister | None = None
     ) -> bool:
         r"""
         Find if ``self`` applying in some cases implies ``other`` cannot apply in all.
@@ -405,7 +416,7 @@ class Procedure(Comparable, BaseModel):
         """Check if every input of other implies some input or despite factor of self."""
         self_despite_or_input = FactorGroup((*self.despite, *self.inputs))
         yield from self_despite_or_input._explanations_implied_by(
-            other.inputs_group, explanation=context
+            other.inputs, explanation=context
         )
 
     def _has_input_or_despite_factors_implying_all_inputs_of(
@@ -416,13 +427,13 @@ class Procedure(Comparable, BaseModel):
         """Check if every input of other is implied by some input or despite factor of self."""
         self_despite_or_input = FactorGroup((*self.despite, *self.inputs))
         yield from self_despite_or_input._explanations_implication(
-            other.inputs_group, explanation=context
+            other.inputs, explanation=context
         )
 
     def explain_contradiction_some_to_all(
         self,
         other: Procedure,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        context: ContextRegister | Explanation | None = None,
     ) -> Iterator[Explanation]:
         """Explain why ``other`` can't apply in all cases if ``self`` applies in some."""
         if not isinstance(context, Explanation):
@@ -446,44 +457,42 @@ class Procedure(Comparable, BaseModel):
         for m in chain(implying_contexts, implied_contexts):
             if m.context not in seen_contexts:
                 seen_contexts.append(m.context)
-                yield from self.outputs_group._explanations_contradiction(
-                    other.outputs_group, m
-                )
+                yield from self.outputs._explanations_contradiction(other.outputs, m)
 
     def _explain_implication_all_to_all_of_procedure(
-        self, other: Procedure, context: ContextRegister
-    ) -> Iterator[ContextRegister]:
+        self, other: Procedure, context: Explanation
+    ) -> Iterator[Explanation]:
         yield from self.explanations_same_meaning(other, context)
 
-        def other_outputs_implied(context: Optional[ContextRegister]):
-            for explanation in self.outputs_group.explanations_implication(
-                other.outputs_group, context=context
-            ):
-                yield explanation
+        def other_outputs_implied(
+            context: Explanation | None,
+        ) -> Iterator[Explanation]:
+            yield from self.outputs.explanations_implication(
+                other.outputs, context=context
+            )
 
-        def self_inputs_implied(explanations: Iterable[ContextRegister]):
+        def self_inputs_implied(explanations: Iterable[Explanation]):
             for explanation in explanations:
-                for result in other.inputs_group.explanations_implication(
-                    self.inputs_group, context=explanation
-                ):
-                    yield result
+                yield from other.inputs.explanations_implication(
+                    self.inputs, context=explanation
+                )
 
         for explanation in self_inputs_implied(other_outputs_implied(context)):
-            for result in self.inputs_group.explanations_consistent_with(
-                other=other.despite_group, context=explanation
-            ):
-                yield result
+            yield from self.inputs.explanations_consistent_with(
+                other=other.despite, context=explanation
+            )
 
     def explain_implication_all_to_all(
-        self, other: Factor, context: Optional[ContextRegister] = None
-    ) -> Iterator[ContextRegister]:
+        self, other: Self, context: Explanation | ContextRegister | None = None
+    ) -> Iterator[Explanation]:
         """Yield contexts establishing that if self is always valid, other is always valid."""
-        context = context or ContextRegister()
+        if not isinstance(context, Explanation):
+            context = Explanation.from_context(context)
         if isinstance(other, self.__class__):
             yield from self._explain_implication_all_to_all_of_procedure(other, context)
 
     def implies_all_to_all(
-        self, other: Procedure, context: Optional[ContextRegister] = None
+        self, other: Procedure, context: ContextRegister | None = None
     ) -> bool:
         """
         Find if ``self`` applying in all cases implies ``other`` applies in all.
@@ -507,36 +516,36 @@ class Procedure(Comparable, BaseModel):
         )
 
     def _explain_implication_of_procedure_all_to_some(
-        self, other: Procedure, context: ContextRegister
-    ) -> Iterator[ContextRegister]:
+        self, other: Procedure, context: Explanation
+    ) -> Iterator[Explanation]:
         yield from self.explain_implication_all_to_all(other, context)
 
         other_despite_or_input = FactorGroup((*other.despite, *other.inputs))
         self_despite_or_input = FactorGroup((*self.despite, *self.inputs))
 
-        def other_outputs_implied(context: ContextRegister):
-            for explanation in self.outputs_group.explanations_implication(
-                other.outputs_group, context=context
-            ):
-                yield explanation
+        def other_outputs_implied(context: Explanation) -> Iterator[Explanation]:
+            yield from self.outputs.explanations_implication(
+                other.outputs, context=context
+            )
 
-        def other_despite_implied(explanations: Iterator[ContextRegister]):
+        def other_despite_implied(
+            explanations: Iterator[Explanation],
+        ) -> Iterator[Explanation]:
             for explanation in explanations:
-                for result in self_despite_or_input.explanations_implication(
-                    other.despite_group, context=explanation
-                ):
-                    yield result
+                yield from self_despite_or_input.explanations_implication(
+                    other.despite, context=explanation
+                )
 
         for explanation in other_despite_implied(other_outputs_implied(context)):
-            if self.inputs_group.consistent_with(
+            if self.inputs.consistent_with(
                 other_despite_or_input, context=explanation.context
             ):
                 yield explanation
 
     def explain_implication_all_to_some(
         self,
-        other: Factor,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        other: Self,
+        context: Explanation | ContextRegister | None = None,
     ) -> Iterator[Explanation]:
         """Yield contexts establishing that if self is always valid, other is sometimes valid."""
         if not isinstance(context, Explanation):
@@ -547,7 +556,7 @@ class Procedure(Comparable, BaseModel):
             )
 
     def implies_all_to_some(
-        self, other: Procedure, context: Optional[ContextRegister] = None
+        self, other: Procedure, context: ContextRegister | None = None
     ) -> bool:
         r"""
         Find if ``self`` applying in all cases implies ``other`` applies in some.
@@ -576,30 +585,29 @@ class Procedure(Comparable, BaseModel):
         self, other: Procedure, context: Explanation
     ) -> Iterator[Explanation]:
         def other_outputs_implied(context: Explanation):
-            yield from self.outputs_group.explanations_implication(
-                other.outputs_group, context=context
+            yield from self.outputs.explanations_implication(
+                other.outputs, context=context
             )
 
         def other_inputs_implied(context: Explanation):
-            yield from self.inputs_group.explanations_implication(
-                other.inputs_group, context=context
+            yield from self.inputs.explanations_implication(
+                other.inputs, context=context
             )
 
         def other_despite_implied(context: Explanation):
             despite_or_input = FactorGroup((*self.despite, *self.inputs))
             yield from despite_or_input.explanations_implication(
-                other.despite_group,
+                other.despite,
                 context=context,
             )
 
         for outputs_explanation in other_outputs_implied(context):
             for inputs_explanation in other_inputs_implied(outputs_explanation):
-                for despite_explanation in other_despite_implied(inputs_explanation):
-                    yield despite_explanation
+                yield from other_despite_implied(inputs_explanation)
 
     def _implies_if_present(
-        self, other: Factor, context: Optional[ContextRegister] = None
-    ) -> Iterator[ContextRegister]:
+        self, other: Comparable, context: Explanation
+    ) -> Iterator[Explanation]:
         r"""
         Find if ``self`` would imply ``other`` if they aren't absent.
 
@@ -628,31 +636,28 @@ class Procedure(Comparable, BaseModel):
         self, other: Procedure, context: Explanation
     ):
         def same_outputs(context: Explanation):
-            for explanation in self.outputs_group.explanations_same_meaning(
-                other=other.outputs_group, context=context
-            ):
-                yield explanation
+            yield from self.outputs.explanations_same_meaning(
+                other=other.outputs, context=context
+            )
 
         def same_inputs(contexts: Iterable[Explanation]):
-            for context in contexts:
-                for explanation in self.inputs_group.explanations_same_meaning(
-                    other=other.inputs_group, context=context
-                ):
-                    yield explanation
+            for inner_context in contexts:
+                yield from self.inputs.explanations_same_meaning(
+                    other=other.inputs, context=inner_context
+                )
 
         def same_despite(contexts: Iterable[Explanation]):
-            for context in contexts:
-                for explanation in self.despite_group.explanations_same_meaning(
-                    other=other.despite_group, context=context
-                ):
-                    yield explanation
+            for inner_context in contexts:
+                yield from self.despite.explanations_same_meaning(
+                    other=other.despite, context=inner_context
+                )
 
         yield from same_despite(same_inputs(same_outputs(context)))
 
     def explanations_same_meaning(
         self,
         other: Comparable,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        context: Explanation | ContextRegister | None = None,
     ) -> Iterator[Explanation]:
         """Yield contexts that could cause self to have the same meaning as other."""
 
@@ -663,7 +668,9 @@ class Procedure(Comparable, BaseModel):
             yield from self._explanations_same_meaning_as_procedure(other, context)
 
     def means(
-        self, other: Comparable, context: Optional[ContextRegister] = None
+        self,
+        other: Comparable | None,
+        context: ContextRegister | Explanation | None = None,
     ) -> bool:
         r"""
         Determine whether ``other`` has the same meaning as ``self``.
@@ -673,6 +680,8 @@ class Procedure(Comparable, BaseModel):
             :class:`.Factor`\s with the same context factors in the
             same roles.
         """
+        if other is None:
+            return False
         return any(
             context is not None
             for context in self.explanations_same_meaning(other, context)
@@ -693,27 +702,36 @@ class Procedure(Comparable, BaseModel):
         """
         new_dict = self.__dict__.copy()
         for name in self.context_factor_names:
-            new_dict[name] = tuple(
-                factor.new_context(changes) for factor in new_dict[name]
+            new_dict[name] = FactorGroup(
+                sequence=[factor.new_context(changes) for factor in new_dict[name]]
             )
         return self.__class__(**new_dict)
 
-    def set_inputs(self, factors: Sequence[Factor]) -> None:
+    def set_inputs(
+        self,
+        factors: Sequence[Factor | AbsenceOfFactor] | FactorGroup[FactorOrAbsence],
+    ) -> None:
         """Set factors required to invoke this Procedure."""
-        self.inputs = FactorGroup(factors).sequence
+        self.inputs = FactorGroup(factors)
 
-    def set_despite(self, factors: Sequence[Factor]) -> None:
+    def set_despite(
+        self,
+        factors: Sequence[Factor | AbsenceOfFactor] | FactorGroup[FactorOrAbsence],
+    ) -> None:
         """Set factors that do not preclude application of this Procedure."""
-        self.despite = FactorGroup(factors).sequence
+        self.despite = FactorGroup(factors)
 
-    def set_outputs(self, factors: Sequence[Factor]) -> None:
+    def set_outputs(
+        self,
+        factors: Sequence[Factor | AbsenceOfFactor] | FactorGroup[FactorOrAbsence],
+    ) -> None:
         """Set the outputs of this Procedure."""
-        self.outputs = FactorGroup(factors).sequence
+        self.outputs = FactorGroup(factors)
 
     def triggers_next_procedure(
         self,
         other: Procedure,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        context: ContextRegister | Explanation | None = None,
     ) -> Iterator[Explanation]:
         r"""
         Test if :class:`.Factor`\s from firing ``self`` would trigger ``other``.
@@ -739,23 +757,25 @@ class Procedure(Comparable, BaseModel):
             context = Explanation.from_context(context)
 
         for explanation_1 in self_output_or_input.explanations_implication(
-            other.inputs_group, context=context
+            other.inputs, context=context
         ):
             yield from self_despite_or_input.explanations_implication(
-                other.despite_group, context=explanation_1
+                other.despite, context=explanation_1
             )
 
-    def __or__(self, other: Comparable) -> Optional[Comparable]:
+    def __or__(self, other: Comparable) -> Comparable | None:
         return self.union(other)
 
     def union(
         self,
         other: Comparable,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
-    ) -> Optional[Comparable]:
+        context: ContextRegister | Explanation | None = None,
+    ) -> Procedure | None:
         """Get a procedure with all the inputs and outputs of self and other."""
         if not isinstance(context, Explanation):
             context = Explanation.from_context(context)
+        if not isinstance(other, self.__class__):
+            return None
         explanations = self.explanations_union(other, context)
         try:
             explanation = next(explanations)
@@ -773,8 +793,8 @@ class Procedure(Comparable, BaseModel):
                 + "'outputs', consider making a separate 'exclusive' Rule "
                 + "for each output."
             )
-        if self.outputs[0].absent:
-            raise ValueError(
+        if isinstance(self.outputs[0], AbsenceOfFactor):
+            raise TypeError(
                 "The 'exclusive' attribute is not allowed for Holdings "
                 + "with an 'absent' 'output' Factor. This would indicate "
                 + "that the output can or must be present in every litigation "
@@ -786,4 +806,3 @@ class Procedure(Comparable, BaseModel):
                 + "with no 'input' Factors, since the 'exclusive' attribute "
                 + "asserts that the inputs are the only way to reach the output."
             )
-        return None

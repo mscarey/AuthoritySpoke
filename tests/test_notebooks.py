@@ -3,17 +3,15 @@ Tests of commands that appear in notebooks in
 the notebooks/ directory
 """
 
-from copy import deepcopy
 import os
+from copy import deepcopy
 
-from dotenv import load_dotenv
 import pytest
-
+from dotenv import load_dotenv
 from justopinion.download import CourtListenerClient
 
-from authorityspoke.facts import Fact
-
-from authorityspoke import Entity, Predicate, Comparison
+from authorityspoke import Comparison, Entity, Predicate
+from authorityspoke.facts import AbsenceOfFactor, Fact
 
 load_dotenv()
 
@@ -63,8 +61,8 @@ class TestIntroduction:
         the original holding, are added later.
         """
         lotus_majority = make_opinion_with_holding["lotus_majority"]
-        assert lotus_majority.holdings[0].outputs[0].absent is False
-        assert lotus_majority.holdings[1].outputs[0].absent is True
+        assert isinstance(lotus_majority.holdings[0].outputs[0], Fact)
+        assert isinstance(lotus_majority.holdings[1].outputs[0], AbsenceOfFactor)
 
     def test_change_rule_replacing_enactment(
         self, fake_usc_client, make_opinion_with_holding
@@ -154,7 +152,6 @@ class TestIntroduction:
         listings_not_copyrightable = (
             listings_not_original + unoriginal_not_copyrightable
         )
-        not_copyrightable = unoriginal_not_copyrightable.outputs[0]
         assert listings_not_copyrightable.outputs[1].short_string == (
             "absence of the fact that <Rural's telephone listings> were copyrightable"
         )
@@ -175,10 +172,10 @@ class TestIntroduction:
         oracle = make_opinion_with_holding["oracle_majority"]
 
         gen = lotus.holdings[6].explanations_contradiction(oracle.holdings[10])
-        first_explanation = next(gen)
+        next(gen)
 
         with pytest.raises(StopIteration):
-            second_explanation = next(gen)
+            next(gen)
 
 
 class TestTemplateStrings:
@@ -186,8 +183,8 @@ class TestTemplateStrings:
 
     def test_no_line_break_in_fact_string(self):
         elaine = Entity(name="Elaine", generic=True)
-        tax_rate_over_25 = Comparison(
-            content="${taxpayer}'s marginal income tax rate was",
+        tax_rate_over_25 = Comparison.new(
+            content="{taxpayer}'s marginal income tax rate was",
             sign=">",
             expression=0.25,
         )
@@ -197,7 +194,7 @@ class TestTemplateStrings:
     def test_changing_order_of_concrete_terms_changes_meaning(self):
         ann = Entity(name="Ann", generic=False)
         bob = Entity(name="Bob", generic=False)
-        parent_sentence = Predicate(content="$mother was ${child}'s parent")
+        parent_sentence = Predicate(content="{mother} was {child}'s parent")
         ann_parent = Fact(predicate=parent_sentence, terms=(ann, bob))
         bob_parent = Fact(predicate=parent_sentence, terms=(bob, ann))
         assert str(ann_parent).lower() == "the fact that Ann was Bob's parent".lower()

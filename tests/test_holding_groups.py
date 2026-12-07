@@ -8,6 +8,10 @@ class TestMakeHoldingGroup:
         with pytest.raises(TypeError):
             HoldingGroup([make_rule["h1"]])
 
+    def test_single_holding_is_accepted(self, make_holding):
+        group = HoldingGroup(make_holding["h1"])
+        assert group.sequence == (make_holding["h1"],)
+
 
 class TestHoldingGroupImplies:
     def test_explain_holdinggroup_implication(self, make_holding):

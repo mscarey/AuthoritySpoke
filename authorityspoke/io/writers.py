@@ -1,21 +1,16 @@
 """Functions for saving objects to file after they have been JSON serialized."""
 
-import json
 import pathlib
-
-from typing import Dict, List, Optional, Union
-
-from justopinion.decisions import Decision
 
 from authorityspoke.decisions import Decision
 from authorityspoke.io import filepaths
 
 
 def case_to_file(
-    case: Union[Decision, Decision],
-    filename: Optional[str] = None,
-    directory: Optional[pathlib.Path] = None,
-    filepath: Optional[pathlib.Path] = None,
+    case: Decision,
+    filename: str | None = None,
+    directory: pathlib.Path | None = None,
+    filepath: pathlib.Path | None = None,
 ) -> None:
     r"""
     Save one case from an API response as a JSON file.

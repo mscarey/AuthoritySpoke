@@ -1,14 +1,13 @@
 import logging
 
-from nettlesome import Entity
-
-from authorityspoke.facts import Fact, Predicate, Exhibit
+from authorityspoke.facts import Exhibit, Fact, Predicate
+from authorityspoke.nettlesome import Entity
 
 
 class TestExhibits:
     def test_make_exhibit_object(self):
         e = Exhibit(form="testimony", offered_by=Entity(name="Alice"))
-        assert not e.absent
+        assert e.offered_by.name == "Alice"
 
     def test_exhibit_short_string(self, make_exhibit):
         assert (
@@ -25,13 +24,13 @@ class TestExhibits:
             form="token",
             statement=Fact(
                 predicate=Predicate(
-                    content="$agency granted an exemption from the prohibition of wearing beards"
+                    content="{agency} granted an exemption from the prohibition of wearing beards"
                 ),
                 terms=Entity(name="the Department of Beards"),
             ),
             statement_attribution=Entity(name="the Department of Beards"),
         )
-        counterfeit = Fact(predicate="$thing was counterfeit", terms=coin)
+        counterfeit = Fact(predicate="{thing} was counterfeit", terms=coin)
         assert str(counterfeit) == (
             "the fact that the token attributed to <the Department of Beards>, "
             "asserting the fact that <the Department of Beards> granted an "
@@ -105,7 +104,7 @@ class TestExhibitsImplication:
             >= make_exhibit["reciprocal_declaration"]
         )
         assert (
-            not make_exhibit["reciprocal_testimony"]
+            not make_exhibit["reciprocal_testimony"]  # noqa: SIM201
             == make_exhibit["reciprocal_declaration"]
         )
 
@@ -138,7 +137,7 @@ class TestExhibitsImplication:
         vague_testimony = make_exhibit["small_weight_testimony"]
         assert specific_testimony >= vague_testimony
 
-    def test_implication_fact_with_quantity(self, make_fact_about_exhibit):
+    def test_implication_fact_with_weight(self, make_fact_about_exhibit):
         specific_testimony_reliable = make_fact_about_exhibit["f_reliable_large_weight"]
         vague_testimony_reliable = make_fact_about_exhibit["f_reliable_small_weight"]
         assert specific_testimony_reliable >= vague_testimony_reliable

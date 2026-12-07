@@ -1,15 +1,12 @@
 import datetime
 import os
-from legislice.enactments import EnactmentPassage
 
 import pytest
-
 from anchorpoint.textselectors import TextPositionSelector, TextSelectionError
 from dotenv import load_dotenv
-
 from legislice.citations import CodeLevel
 from legislice.download import Client, LegislicePathError
-from legislice import Enactment
+from legislice.enactments import EnactmentPassage
 
 from authorityspoke.io import loaders
 from authorityspoke.io.fake_enactments import FakeClient
@@ -91,10 +88,10 @@ class TestCodes:
         The path is a section that doesn't exist in USC.
         """
         with pytest.raises(LegislicePathError):
-            enactment = fake_usc_client.read("/us/usc/article/I/3/7")
+            assert fake_usc_client.read("/us/usc/article/I/3/7")
 
     def test_text_interval_bad_selector(self, make_selector, make_response):
         client = FakeClient(responses=make_response)
         enactment = client.read("/us/const/amendment/IV")
         with pytest.raises(TextSelectionError):
-            _ = enactment.convert_selection_to_set(make_selector["bad_selector"])
+            assert enactment.convert_selection_to_set(make_selector["bad_selector"])

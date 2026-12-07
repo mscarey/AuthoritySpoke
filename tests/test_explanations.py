@@ -1,31 +1,26 @@
-from nettlesome.terms import ContextRegister, means, Explanation
-from nettlesome.entities import Entity
-from nettlesome import Predicate
-
 from authorityspoke import Fact
-from authorityspoke.io.text_expansion import expand_shorthand
+from authorityspoke.nettlesome import Predicate
+from authorityspoke.nettlesome.entities import Entity
+from authorityspoke.nettlesome.terms import ContextRegister, means
 
 
 class TestContext:
-    al = expand_shorthand({"content": "{Al} sold {the bull} to {Betty}."})
-    alice = expand_shorthand({"content": "{Alice} sold {the cow} to {Bob}."})
-
-    predicate = Predicate(content="$seller sold $item to $buyer")
+    predicate = Predicate(content="{seller} sold {item} to {buyer}")
     fact_al = Fact(
         predicate=predicate,
-        terms={
-            "seller": Entity(name="Al"),
-            "item": Entity(name="the bull"),
-            "buyer": Entity(name="Betty"),
-        },
+        terms=[
+            Entity(name="Al"),
+            Entity(name="the bull"),
+            Entity(name="Betty"),
+        ],
     )
     fact_alice = Fact(
         predicate=predicate,
-        terms={
-            "seller": Entity(name="Alice"),
-            "item": Entity(name="the cow"),
-            "buyer": Entity(name="Bob"),
-        },
+        terms=[
+            Entity(name="Alice"),
+            Entity(name="the cow"),
+            Entity(name="Bob"),
+        ],
     )
 
     def test_impossible_register(self):
@@ -38,13 +33,15 @@ class TestContext:
         register = ContextRegister()
         register.insert_pair(Entity(name="Al"), Entity(name="Alice"))
         answers = self.fact_al.update_context_register(self.fact_alice, register, means)
-        assert Entity(name="the bull").key in next(answers).keys()
+        assert Entity(name="the bull").key in next(answers)
 
     def test_explain_consistency(self):
         register = ContextRegister()
         register.insert_pair(Entity(name="Al"), Entity(name="Alice"))
         explanation = self.fact_al.explain_consistent_with(self.fact_alice, register)
-        assert "<the bull> is like <the cow>" in str(explanation.context)
+        assert explanation and "<the bull> is like <the cow>" in str(
+            explanation.context
+        )
 
 
 class TestExplainHoldings:

@@ -1,24 +1,29 @@
 """Create models of assertions accepted as factual by courts."""
 
 from __future__ import annotations
-from copy import deepcopy
+
 import operator
-from typing import Any, ClassVar, Dict, Iterator, List
-from typing import Mapping, Optional, Sequence, Tuple, Union
+from collections.abc import Iterator, Mapping, Sequence
+from copy import deepcopy
+from typing import (
+    Any,
+    ClassVar,
+)
 
 from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationInfo,
     field_validator,
     model_validator,
-    ConfigDict,
-    BaseModel,
-    ValidationInfo,
 )
 from slugify import slugify
 
-from nettlesome.entities import Entity
-from nettlesome.factors import Factor
-from nettlesome.formatting import indented, wrapped
-from nettlesome.terms import (
+from authorityspoke.nettlesome.factors import AbsenceOf, Entity, Factor
+from authorityspoke.nettlesome.formatting import indented, wrapped
+from authorityspoke.nettlesome.predicates import Predicate
+from authorityspoke.nettlesome.quantities import Comparison, QuantityRange
+from authorityspoke.nettlesome.terms import (
     Comparable,
     ContextRegister,
     Explanation,
@@ -26,12 +31,9 @@ from nettlesome.terms import (
     TermSequence,
     new_context_helper,
 )
-from nettlesome.predicates import Predicate
-from nettlesome.quantities import Comparison, QuantityRange
 
-
-RawPredicate = Dict[str, Union[str, bool]]
-RawFactor = Dict[str, Union[RawPredicate, Sequence[Any], str, bool]]
+RawPredicate = dict[str, str | bool]
+RawFactor = dict[str, RawPredicate | Sequence[Any] | str | bool]
 
 
 class Fact(Factor, BaseModel):
@@ -61,10 +63,6 @@ class Fact(Factor, BaseModel):
         a descriptor for the degree of certainty associated
         with the assertion in the ``predicate``.
 
-    :param absent:
-        whether the absence, rather than the presence, of the legal
-        fact described above is being asserted.
-
     :param generic:
         whether this object could be replaced by another generic
         object of the same class without changing the truth of the
@@ -81,14 +79,12 @@ class Fact(Factor, BaseModel):
             approach of hard-coding their names and order will have to change.
     """
 
-    predicate: Union[Predicate, Comparison]
-    terms: List[
-        Union[Entity, "Fact", "Allegation", "Pleading", "Exhibit", "Evidence"]
-    ] = []
+    predicate: Predicate | Comparison
+    terms: list[Entity | Fact | Allegation | Pleading | Exhibit | Evidence] = []
     name: str = ""
     generic: bool = False
-    standard_of_proof: Optional[str] = None
-    standards_of_proof: ClassVar[Tuple[str, ...]] = (
+    standard_of_proof: str | None = None
+    standards_of_proof: ClassVar[tuple[str, ...]] = (
         "scintilla of evidence",
         "substantial evidence",
         "preponderance of evidence",
@@ -146,7 +142,7 @@ class Fact(Factor, BaseModel):
     @property
     def term_sequence(self) -> TermSequence:
         """Return a TermSequence of the terms in this Statement."""
-        return TermSequence(self.terms)
+        return TermSequence(root=self.terms)
 
     @property
     def terms_without_nulls(self) -> Sequence[Term]:
@@ -184,7 +180,7 @@ class Fact(Factor, BaseModel):
         return text
 
     @property
-    def truth(self) -> Optional[bool]:
+    def truth(self) -> bool | None:
         """Access :attr:`~Predicate.truth` attribute."""
         return self.predicate.truth
 
@@ -219,7 +215,7 @@ class Fact(Factor, BaseModel):
 
     @field_validator("standard_of_proof")
     @classmethod
-    def validate_standard_of_proof(cls, v: Optional[str]) -> Optional[str]:
+    def validate_standard_of_proof(cls, v: str | None) -> str | None:
         """
         Validate that standard of proof is one of the allowable values.
 
@@ -246,7 +242,7 @@ class Fact(Factor, BaseModel):
             else ""
         )
         string = f"{standard}{unwrapped}"
-        return Comparable.__str__(self).format(string).replace(",,", ",")
+        return Term.__str__(self).format(string).replace(",,", ",")
 
     @property
     def content(self) -> str:
@@ -254,19 +250,21 @@ class Fact(Factor, BaseModel):
         return str(self.predicate._content_with_terms(self.terms))
 
     def _means_if_concrete(
-        self, other: Comparable, context: Explanation
+        self, other: Comparable, explanation: Explanation
     ) -> Iterator[Explanation]:
-        if self.standard_of_proof == other.__dict__.get(
-            "standard_of_proof"
-        ) and self.predicate.means(other.predicate):
-            yield from super()._means_if_concrete(other, context)
+        if (
+            isinstance(other, self.__class__)
+            and self.standard_of_proof == other.__dict__.get("standard_of_proof")
+            and self.predicate.means(other.predicate)
+        ):
+            yield from super()._means_if_concrete(other, explanation)
 
     def __len__(self):
         return len(self.generic_terms())
 
     def _implies_if_concrete(
-        self, other: Comparable, context: ContextRegister
-    ) -> Iterator[ContextRegister]:
+        self, other: Comparable, context: Explanation
+    ) -> Iterator[Explanation]:
         """
         Test if ``self`` implies ``other``, assuming they are not ``generic``.
 
@@ -312,7 +310,7 @@ class Fact(Factor, BaseModel):
         return result
 
     @new_context_helper
-    def new_context(self, changes: Dict[Comparable, Comparable]) -> Comparable:
+    def new_context(self, changes: dict[Comparable, Comparable]) -> Comparable:
         """
         Create new :class:`Factor`, replacing keys of ``changes`` with values.
 
@@ -321,7 +319,10 @@ class Fact(Factor, BaseModel):
         """
         result = deepcopy(self)
         new_terms = TermSequence(
-            [factor.new_context(changes) for factor in self.terms_without_nulls]
+            root=[
+                factor.new_context(changes=changes)
+                for factor in self.terms_without_nulls
+            ]
         )
         result.terms = list(new_terms)
         return result
@@ -342,7 +343,7 @@ class Fact(Factor, BaseModel):
         yield matches
         gen = self.term_permutations()
         _ = next(gen)  # unchanged permutation
-        already_returned: List[ContextRegister] = [matches]
+        already_returned: list[ContextRegister] = [matches]
 
         for term_permutation in gen:
             left = [term for term in self.terms if term is not None]
@@ -359,18 +360,18 @@ class Fact(Factor, BaseModel):
         """Generate permutations of context factors that preserve same meaning."""
         for pattern in self.predicate.term_index_permutations():
             sorted_terms = [x for _, x in sorted(zip(pattern, self.terms))]
-            yield TermSequence(sorted_terms)
+            yield TermSequence(root=sorted_terms)
 
 
 def build_fact(
     predicate: Predicate,
-    indices: Optional[Union[int, Sequence[int]]] = None,
-    case_factors: Optional[Union[Factor, Sequence[Factor]]] = None,
-    name: Optional[str] = None,
-    standard_of_proof: Optional[str] = None,
+    indices: int | Sequence[int] | None = None,
+    case_factors: Factor | Sequence[Factor] | None = None,
+    name: str | None = None,
+    standard_of_proof: str | None = None,
     absent: bool = False,
     generic: bool = False,
-):
+) -> Fact | AbsenceOfFactor:
     r"""
     Build a :class:`.Fact` with generics selected from a list.
 
@@ -379,9 +380,14 @@ def build_fact(
         to insert ``terms`` that are typically the
         subject and objects of the clause.
 
-    :param terms:
+    :param indices:
         a series of integer indices of generic factors to
         fill in the blanks in the :class:`.Predicate`
+
+    :param case_factors:
+        a series of :class:`.Factor`\s that have already been mentioned
+        in the :class:`.Opinion`. They are available for composing the
+        new :class:`.Factor` object and don't need to be recreated.
 
     :param name:
         an identifier for this object, often used if the object needs
@@ -401,10 +407,6 @@ def build_fact(
         object of the same class without changing the truth of the
         :class:`Rule` in which it is mentioned.
 
-    :param case_factors:
-        a series of :class:`.Factor`\s that have already been mentioned
-        in the :class:`.Opinion`. They are available for composing the
-        new :class:`.Factor` object and don't need to be recreated.
     """
     if not indices:
         indices = range(len(predicate))
@@ -418,14 +420,16 @@ def build_fact(
         wrapped_factors = list(case_factors)
 
     terms = [wrapped_factors[i] for i in indices]
-    return Fact(
+    result = Fact(
         predicate=predicate,
         terms=terms,
         name=name or "",
         standard_of_proof=standard_of_proof,
-        absent=absent,
         generic=generic,
     )
+    if absent:
+        return AbsenceOfFactor(absent=result)
+    return result
 
 
 class Exhibit(Factor, BaseModel):
@@ -469,28 +473,27 @@ class Exhibit(Factor, BaseModel):
     """
 
     offered_by: Entity
-    form: Optional[str] = None
-    statement: Optional[Fact] = None
-    statement_attribution: Optional[Entity] = None
-    name: Optional[str] = None
+    form: str | None = None
+    statement: Fact | None = None
+    statement_attribution: Entity | None = None
     generic: bool = False
-    context_factor_names: ClassVar[Tuple[str, ...]] = (
+    context_factor_names: ClassVar[tuple[str, ...]] = (
         "statement",
         "statement_attribution",
     )
 
     def _means_if_concrete(
-        self, other: Factor, context: ContextRegister
+        self, other: Comparable, explanation: Explanation
     ) -> Iterator[Explanation]:
         if (
             isinstance(other, self.__class__)
             and self.form == other.form
             and self.offered_by.means(other.offered_by)
         ):
-            yield from super()._means_if_concrete(other, context)
+            yield from super()._means_if_concrete(other, explanation)
 
     def _implies_if_concrete(
-        self, other: Factor, context: Optional[ContextRegister] = None
+        self, other: Comparable, context: Explanation
     ) -> Iterator[Explanation]:
         if isinstance(other, self.__class__) and (
             self.form == other.form or other.form is None
@@ -550,20 +553,20 @@ class Evidence(Factor, BaseModel):
         the evidence is being referenced.
     """
 
-    exhibit: Optional[Exhibit] = None
-    to_effect: Optional[Fact] = None
-    name: Optional[str] = None
+    exhibit: Exhibit | None = None
+    to_effect: Fact | None = None
     generic: bool = False
-    context_factor_names: ClassVar[Tuple[str, ...]] = ("exhibit", "to_effect")
+    context_factor_names: ClassVar[tuple[str, ...]] = ("exhibit", "to_effect")
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="before")
     @classmethod
     def check_type_field(cls, values):
-        """Fail valitation if the input has a "type" field without the class name."""
-        type_str = values.pop("type", "")
-        if type_str and type_str.lower() != "evidence":
-            raise ValueError(f"type {type_str} was passed to Evidence model")
+        """Fail validation if the input has a "type" field without the class name."""
+        if isinstance(values, dict):
+            type_str = values.pop("type", "")
+            if type_str and type_str.lower() != "evidence":
+                raise ValueError(f"type {type_str} was passed to Evidence model")
         return values
 
     def __str__(self):
@@ -580,7 +583,7 @@ class Evidence(Factor, BaseModel):
         if self.exhibit:
             text += "\n" + indented("OF:")
             factor_text = indented(self.exhibit.wrapped_string, tabs=2)
-            text += f"\n{str(factor_text)}"
+            text += f"\n{factor_text!s}"
         if self.to_effect:
             text += "\n" + indented("INDICATING:")
             factor_text = indented(self.to_effect.wrapped_string, tabs=2)
@@ -604,9 +607,8 @@ class Pleading(Factor, BaseModel):
     """
 
     filer: Entity
-    name: Optional[str] = None
     generic: bool = False
-    context_factor_names: ClassVar[Tuple[str]] = ("filer",)
+    context_factor_names: ClassVar[tuple[str, ...]] = ("filer",)
 
     def __str__(self):
         string = f"{('filed by ' + self.filer.short_string if self.filer else '')}"
@@ -634,10 +636,9 @@ class Allegation(Factor, BaseModel):
     """
 
     fact: Fact
-    pleading: Optional[Pleading] = None
-    name: Optional[str] = None
+    pleading: Pleading | None = None
     generic: bool = False
-    context_factor_names: ClassVar[Tuple[str, ...]] = ("fact", "pleading")
+    context_factor_names: ClassVar[tuple[str, ...]] = ("fact", "pleading")
 
     @property
     def wrapped_string(self):
@@ -646,7 +647,7 @@ class Allegation(Factor, BaseModel):
         if self.fact:
             text += "\n" + indented("OF:")
             factor_text = indented(self.fact.wrapped_string, tabs=2)
-            text += f"\n{str(factor_text)}"
+            text += f"\n{factor_text!s}"
         if self.pleading:
             text += "\n" + indented("FOUND IN:")
             factor_text = indented(str(self.pleading), tabs=2)
@@ -662,8 +663,10 @@ class Allegation(Factor, BaseModel):
         return super().__str__().format(string).replace("Allegation", "allegation")
 
 
-Fact.model_rebuild()
-Exhibit.model_rebuild()
-Evidence.model_rebuild()
-Allegation.model_rebuild()
-Pleading.model_rebuild()
+class AbsenceOfFactor(AbsenceOf):
+    """Absence of a Factor specific to the AuthoritySpoke layer."""
+
+    absent: Factor | Fact | Evidence | Exhibit | Pleading | Allegation
+
+
+FactorOrAbsence = Fact | AbsenceOfFactor | Exhibit | Pleading | Allegation | Evidence

@@ -9,16 +9,23 @@ should be considered undecided.
 """
 
 from __future__ import annotations
-from copy import deepcopy
 
-from itertools import chain
 import operator
-from typing import Any, Callable, Dict, Iterable, Iterator, List
-from typing import Optional, Sequence, Union
+from collections.abc import Callable, Iterator, Sequence
+from copy import deepcopy
+from itertools import chain
+from typing import (
+    Any,
+)
 
 from legislice.enactments import Enactment
+from legislice.groups import EnactmentGroup
+from pydantic import BaseModel, field_validator, model_validator
 
-from nettlesome.terms import (
+from authorityspoke.groups import FactorGroup
+from authorityspoke.nettlesome.factors import Factor
+from authorityspoke.nettlesome.formatting import indented, wrapped
+from authorityspoke.nettlesome.terms import (
     Comparable,
     ContextRegister,
     Explanation,
@@ -28,16 +35,10 @@ from nettlesome.terms import (
     contradicts,
     new_context_helper,
 )
-from nettlesome.factors import Factor
-from nettlesome.formatting import indented, wrapped
-from nettlesome.groups import FactorGroup
-
-from pydantic import field_validator, model_validator, BaseModel, validator
-
 from authorityspoke.procedures import Procedure
-from authorityspoke.rules import Rule, RawRule
+from authorityspoke.rules import RawRule, Rule
 
-RawHolding = Dict[str, Union[RawRule, str, bool]]
+RawHolding = dict[str, RawRule | str | bool]
 
 
 class Holding(Comparable, BaseModel):
@@ -133,23 +134,26 @@ class Holding(Comparable, BaseModel):
     def from_factors(
         self,
         outputs: FactorGroup,
-        inputs: Optional[FactorGroup] = None,
-        despite: Optional[FactorGroup] = None,
-        enactments: Sequence[Enactment] = (),
-        enactments_despite: Sequence[Enactment] = (),
+        inputs: FactorGroup | None = None,
+        despite: FactorGroup | None = None,
+        enactments: EnactmentGroup | None = None,
+        enactments_despite: EnactmentGroup | None = None,
         mandatory: bool = False,
         universal: bool = False,
         generic: bool = False,
         decided: bool = True,
         exclusive: bool = False,
-        absent: bool = False,
     ):
         """Create new Holding without an existing Rule or Procedure."""
-        procedure = Procedure(inputs=inputs, outputs=outputs, despite=despite)
+        procedure = Procedure(
+            inputs=inputs or FactorGroup(),
+            outputs=outputs,
+            despite=despite or FactorGroup(),
+        )
         rule = Rule(
             procedure=procedure,
-            enactments=enactments,
-            enactments_despite=enactments_despite,
+            enactments=enactments or EnactmentGroup(),
+            enactments_despite=enactments_despite or EnactmentGroup(),
             mandatory=mandatory,
             universal=universal,
         )
@@ -163,17 +167,17 @@ class Holding(Comparable, BaseModel):
     @property
     def despite(self):
         """Get Factors that specifically don't preclude application of the Holding."""
-        return self.rule.procedure.despite_group
+        return self.rule.procedure.despite
 
     @property
     def inputs(self):
         """Get inputs from Procedure."""
-        return self.rule.procedure.inputs_group
+        return self.rule.procedure.inputs
 
     @property
     def outputs(self):
         """Get outputs from Procedure."""
-        return self.rule.procedure.outputs_group
+        return self.rule.procedure.outputs
 
     @property
     def enactments(self):
@@ -186,7 +190,7 @@ class Holding(Comparable, BaseModel):
         return self.rule.enactments_despite
 
     @property
-    def recursive_terms(self) -> Dict[str, Term]:
+    def recursive_terms(self) -> dict[str, Term]:
         r"""
         Collect `self`'s :attr:`terms`, and their :attr:`terms`, recursively.
 
@@ -206,7 +210,7 @@ class Holding(Comparable, BaseModel):
         """
         return self.rule.procedure.terms
 
-    def generic_terms_by_str(self) -> Dict[str, Comparable]:
+    def generic_terms_by_str(self) -> dict[str, Term]:
         r"""
         Get :class:`.Factor`\s that can be replaced without changing ``self``\s meaning.
 
@@ -225,7 +229,7 @@ class Holding(Comparable, BaseModel):
         """Whether holding is applicable in "ALL" cases where inputs are present."""
         return self.rule.universal
 
-    def add_if_not_exclusive(self, other: Holding) -> Optional[Holding]:
+    def add_if_not_exclusive(self, other: Holding) -> Holding | None:
         """Show how first Holding triggers second, assumed not to be "exclusive" way to reach result."""
         new_rule = self.rule + other.rule
         if new_rule is None:
@@ -242,7 +246,7 @@ class Holding(Comparable, BaseModel):
         """Add "despite" enactment and sort self's "despite" Enactments."""
         self.rule.add_enactment_despite(enactment)
 
-    def add_holding(self, other: Holding) -> Optional[Holding]:
+    def add_holding(self, other: Holding) -> Holding | None:
         """Show how first Holding triggers the second."""
         if not (self.decided and other.decided):
             raise NotImplementedError(
@@ -259,7 +263,7 @@ class Holding(Comparable, BaseModel):
                     return added
         return None
 
-    def __add__(self, other: Comparable) -> Optional[Union[Rule, Holding]]:
+    def __add__(self, other: Comparable) -> Rule | Holding | None:
         """
         Create new Holding combining self and other into a single step, if possible.
 
@@ -286,7 +290,7 @@ class Holding(Comparable, BaseModel):
                     other_holding, context=context
                 ):
                     explanation.reasons = [
-                        HoldingMatch(
+                        FactorMatch(
                             left=self_holding,
                             operation=contradicts,
                             right=other_holding,
@@ -295,7 +299,7 @@ class Holding(Comparable, BaseModel):
                     yield explanation
 
     def explanations_contradiction(
-        self, other: Factor, context: ContextRegister = None
+        self, other: Comparable, context: ContextRegister | Explanation | None = None
     ) -> Iterator[Explanation]:
         r"""
         Find context matches that would result in a contradiction with other.
@@ -351,7 +355,7 @@ class Holding(Comparable, BaseModel):
                 )
 
     def _explanations_implies_if_not_exclusive(
-        self, other: Factor, context: Explanation
+        self, other: Holding, context: Explanation
     ) -> Iterator[Explanation]:
         if self.decided and other.decided:
             yield from self._implies_if_decided(other, context)
@@ -369,7 +373,7 @@ class Holding(Comparable, BaseModel):
                 self.explanations_same_meaning(other.negated(), context),
             )
 
-    def __ge__(self, other: Optional[Factor]) -> bool:
+    def __ge__(self, other: Comparable | None) -> bool:
         return self.implies(other)
 
     def comparable_with(self, other: Any) -> bool:
@@ -379,7 +383,9 @@ class Holding(Comparable, BaseModel):
         return not isinstance(other, Factor)
 
     def implies(
-        self, other: Optional[Comparable], context: ContextRegister = None
+        self,
+        other: Comparable | None,
+        context: ContextRegister | Explanation | None = None,
     ) -> bool:
         r"""
         Test for implication.
@@ -406,7 +412,7 @@ class Holding(Comparable, BaseModel):
     def explanations_implication(
         self,
         other: Comparable,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        context: ContextRegister | Explanation | None = None,
     ) -> Iterator[Explanation]:
         """Yield contexts that would cause self and other to have same meaning."""
         if not self.comparable_with(other):
@@ -432,7 +438,9 @@ class Holding(Comparable, BaseModel):
             )
 
     def implied_by(
-        self, other: Factor, context: Optional[ContextRegister] = None
+        self,
+        other: Comparable | None,
+        context: ContextRegister | Explanation | None = None,
     ) -> bool:
         r"""
         Test if other implies self.
@@ -441,15 +449,20 @@ class Holding(Comparable, BaseModel):
         that don't know the structure of the :class:`Holding` class,
         such as :class:`.Fact` and :class:`.Rule`\.
         """
+        if other is None:
+            return False
         if context:
-            context = context.reversed()
+            if isinstance(context, Explanation):
+                context = context.reversed_context()
+            else:
+                context = context.reversed()
         if isinstance(other, Rule):
             return Holding(rule=other).implies(self, context=context)
         return other.implies(self, context=context)
 
     def _implies_if_decided(
-        self, other: Holding, context: Optional[ContextRegister] = None
-    ) -> Iterator[ContextRegister]:
+        self, other: Holding, context: Explanation | None = None
+    ) -> Iterator[Explanation]:
         r"""
         Test if ``self`` implies ``other`` if they're both decided.
 
@@ -489,7 +502,7 @@ class Holding(Comparable, BaseModel):
         return len(self.rule.procedure)
 
     @property
-    def inferred_from_exclusive(self) -> List[Holding]:
+    def inferred_from_exclusive(self) -> list[Holding]:
         r"""
         Yield :class:`Holding`\s that can be inferred from the "exclusive" flag.
 
@@ -503,8 +516,8 @@ class Holding(Comparable, BaseModel):
         return []
 
     def explanations_same_meaning(
-        self, other: Factor, context: Optional[ContextRegister] = None
-    ) -> Iterator[ContextRegister]:
+        self, other: Comparable, context: Explanation | ContextRegister | None = None
+    ) -> Iterator[Explanation]:
         """Yield contexts that would cause self and other to have same meaning."""
         if (
             isinstance(other, self.__class__)
@@ -521,7 +534,7 @@ class Holding(Comparable, BaseModel):
         return result
 
     @new_context_helper
-    def new_context(self, changes: ContextRegister) -> Factor:
+    def new_context(self, changes: ContextRegister) -> Holding:
         """
         Create new :class:`Holding`, replacing keys of ``changes`` with values.
 
@@ -566,7 +579,7 @@ class Holding(Comparable, BaseModel):
 
     def _union_if_not_exclusive(
         self, other: Holding, context: ContextRegister
-    ) -> Optional[Holding]:
+    ) -> Holding | None:
         if self.decided is other.decided is False:
             if self.rule.implies(other.rule, context=context):
                 return other
@@ -599,7 +612,7 @@ class Holding(Comparable, BaseModel):
 
     def _union_with_holding(
         self, other: Holding, context: ContextRegister
-    ) -> Optional[Holding]:
+    ) -> Holding | None:
         for self_holding in self.nonexclusive_holdings:
             for other_holding in other.nonexclusive_holdings:
                 united = self_holding._union_if_not_exclusive(
@@ -610,8 +623,8 @@ class Holding(Comparable, BaseModel):
         return None
 
     def union(
-        self, other: Union[Rule, Holding], context: Optional[ContextRegister] = None
-    ) -> Optional[Holding]:
+        self, other: Rule | Holding, context: ContextRegister | None = None
+    ) -> Holding | None:
         """
         Infer a Holding from all inputs and outputs of self and other, in context.
 
@@ -634,7 +647,7 @@ class Holding(Comparable, BaseModel):
             raise TypeError
         return self._union_with_holding(other, context=context)
 
-    def __or__(self, other: Union[Rule, Holding]) -> Optional[Holding]:
+    def __or__(self, other: Rule | Holding) -> Holding | None:
         """Infer a Holding from all inputs and outputs of self and other."""
         return self.union(other)
 
@@ -653,28 +666,29 @@ class Holding(Comparable, BaseModel):
         return wrapped(f"the Holding to {action}{exclusive}") + f"\n{rule_text}"
 
 
-class HoldingMatch(FactorMatch):
-    """A logical relation between two holdings, e.g. implies, contradicts."""
-
-    left: Holding
-    operation: Callable
-    right: Holding
-
-
 class HoldingGroup(FactorGroup):
     """Group of Holdings that can be compared as a group with other Holdings."""
 
     term_class = Holding
 
-    def __init__(self, holdings: Union[Sequence[Holding], Holding] = ()):
+    def __init__(
+        self,
+        holdings: Sequence[Holding] | Holding = (),
+        *,
+        sequence: Sequence[Holding] | Holding | None = None,
+    ):
         """Validate that HoldingGroup is created from a sequence of Holdings."""
-        if isinstance(holdings, Iterable):
-            holdings = tuple(holdings)
-        else:
+        if sequence is not None:
+            if holdings != ():
+                raise TypeError("Use either 'holdings' or 'sequence', not both.")
+            holdings = sequence
+        if isinstance(holdings, Holding):
             holdings = (holdings,)
+        else:
+            holdings = tuple(holdings)
         if any(not isinstance(holding, Holding) for holding in holdings):
             raise TypeError("All objects in HoldingGroup must be type Holding.")
-        self.sequence = holdings
+        super().__init__(sequence=holdings)
 
     def _explanations_implication_of_holding(
         self, other: Holding, context: Explanation
@@ -688,7 +702,7 @@ class HoldingGroup(FactorGroup):
     def explanations_implication(
         self,
         other: Comparable,
-        context: Optional[Union[ContextRegister, Explanation]] = None,
+        context: ContextRegister | Explanation | None = None,
     ) -> Iterator[Explanation]:
         """Generate contexts in which all Holdings in other are implied by self."""
         if isinstance(other, Rule):
@@ -698,7 +712,7 @@ class HoldingGroup(FactorGroup):
         )
         if isinstance(other, Holding):
             yield from self._explanations_implication_of_holding(
-                other=other, context=context
+                other=other, context=explanation
             )
         elif isinstance(other, self.__class__):
             yield from self.verbose_comparison(
