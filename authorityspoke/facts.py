@@ -640,7 +640,6 @@ class Allegation(Factor, BaseModel):
 
     fact: Fact
     pleading: Pleading | None = None
-    name: str | None = None
     generic: bool = False
     context_factor_names: ClassVar[tuple[str, ...]] = ("fact", "pleading")
 
